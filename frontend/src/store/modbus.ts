@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import type { Device, Alarm, ModbusRegister } from '../types'
+import { metricConfigs, getMetricStatus, formatValue, getStatusMessage } from '../config/metricConfig'
 
 export const useModbusStore = defineStore('modbus', () => {
   const devices = ref<Device[]>([])
@@ -18,31 +19,31 @@ export const useModbusStore = defineStore('modbus', () => {
       {
         id: 'dev1', name: '温湿度传感器-A区', ip: '192.168.1.101', port: 502, slaveId: 1, online: true,
         registers: [
-          { address: 0, name: '温度', type: 'holding', value: 25.6, unit: '°C', updatedAt: Date.now() },
-          { address: 1, name: '湿度', type: 'holding', value: 62.3, unit: '%RH', updatedAt: Date.now() },
-          { address: 2, name: '露点', type: 'holding', value: 17.8, unit: '°C', updatedAt: Date.now() },
+          { address: 0, name: '温度', type: 'holding', value: 25.6, unit: '°C', updatedAt: Date.now(), metricType: 'temperature' },
+          { address: 1, name: '湿度', type: 'holding', value: 62.3, unit: '%RH', updatedAt: Date.now(), metricType: 'humidity' },
+          { address: 2, name: '露点', type: 'holding', value: 17.8, unit: '°C', updatedAt: Date.now(), metricType: 'temperature' },
         ]
       },
       {
         id: 'dev2', name: '压力变送器-B区', ip: '192.168.1.102', port: 502, slaveId: 2, online: true,
         registers: [
-          { address: 0, name: '管道压力', type: 'holding', value: 3.45, unit: 'MPa', updatedAt: Date.now() },
-          { address: 1, name: '差压', type: 'holding', value: 0.12, unit: 'kPa', updatedAt: Date.now() },
+          { address: 0, name: '管道压力', type: 'holding', value: 3.45, unit: 'MPa', updatedAt: Date.now(), metricType: 'pressure' },
+          { address: 1, name: '差压', type: 'holding', value: 0.12, unit: 'kPa', updatedAt: Date.now(), metricType: 'pressure' },
         ]
       },
       {
         id: 'dev3', name: '电机控制器-C区', ip: '192.168.1.103', port: 502, slaveId: 3, online: false,
         registers: [
-          { address: 0, name: '转速', type: 'holding', value: 1480, unit: 'RPM', updatedAt: Date.now() },
-          { address: 1, name: '电流', type: 'holding', value: 12.5, unit: 'A', updatedAt: Date.now() },
-          { address: 2, name: '运行状态', type: 'coil', value: true, unit: '', updatedAt: Date.now() },
+          { address: 0, name: '转速', type: 'holding', value: 1480, unit: 'RPM', updatedAt: Date.now(), metricType: 'speed' },
+          { address: 1, name: '电流', type: 'holding', value: 12.5, unit: 'A', updatedAt: Date.now(), metricType: 'current' },
+          { address: 2, name: '运行状态', type: 'coil', value: true, unit: '', updatedAt: Date.now(), metricType: 'status' },
         ]
       },
       {
         id: 'dev4', name: '流量计-D区', ip: '192.168.1.104', port: 502, slaveId: 4, online: true,
         registers: [
-          { address: 0, name: '瞬时流量', type: 'holding', value: 156.7, unit: 'L/min', updatedAt: Date.now() },
-          { address: 1, name: '累计流量', type: 'holding', value: 98234, unit: 'L', updatedAt: Date.now() },
+          { address: 0, name: '瞬时流量', type: 'holding', value: 156.7, unit: 'L/min', updatedAt: Date.now(), metricType: 'flow' },
+          { address: 1, name: '累计流量', type: 'holding', value: 98234, unit: 'L', updatedAt: Date.now(), metricType: 'counter' },
         ]
       },
     ]
@@ -65,13 +66,17 @@ export const useModbusStore = defineStore('modbus', () => {
             historyData.value[key].time.shift()
             historyData.value[key].values.shift()
           }
-          // Check thresholds
-          if (reg.name === '温度' && reg.value > 28) {
+          const config = metricConfigs[reg.metricType]
+          const status = getMetricStatus(reg.value, config)
+          if (status !== 'normal') {
             alarms.value.unshift({
-              id: `a_${Date.now()}`, deviceId: dev.id, register: reg.name,
-              message: `${dev.name} ${reg.name}超限: ${reg.value}${reg.unit}`,
-              level: reg.value > 30 ? 'critical' : 'warning',
-              timestamp: Date.now(), acknowledged: false
+              id: `a_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+              deviceId: dev.id,
+              register: reg.name,
+              message: getStatusMessage(reg.name, reg.value, config, status),
+              level: status === 'critical' ? 'critical' : 'warning',
+              timestamp: Date.now(),
+              acknowledged: false
             })
           }
         }
@@ -93,6 +98,7 @@ export const useModbusStore = defineStore('modbus', () => {
   return {
     devices, alarms, historyData, isPolling, pollInterval, selectedDevice,
     criticalAlarms, onlineDevices,
-    initMockDevices, simulatePoll, acknowledgeAlarm, toggleDevice
+    initMockDevices, simulatePoll, acknowledgeAlarm, toggleDevice,
+    metricConfigs, getMetricStatus, formatValue, getStatusMessage
   }
 })

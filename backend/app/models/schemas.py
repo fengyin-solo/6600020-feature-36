@@ -7,6 +7,7 @@ class ModbusRegister(BaseModel):
     type: str
     value: float
     unit: str
+    metricType: str
 
 class Device(BaseModel):
     id: str

@@ -1,3 +1,5 @@
+export type MetricType = 'temperature' | 'humidity' | 'pressure' | 'flow' | 'speed' | 'current' | 'status' | 'counter'
+
 export interface ModbusRegister {
   address: number
   name: string
@@ -5,6 +7,19 @@ export interface ModbusRegister {
   value: number | boolean
   unit: string
   updatedAt: number
+  metricType: MetricType
+}
+
+export interface MetricConfig {
+  unit: string
+  precision: number
+  minNormal: number
+  maxNormal: number
+  minWarning?: number
+  maxWarning?: number
+  minCritical?: number
+  maxCritical?: number
+  icon: string
 }
 
 export interface Device {

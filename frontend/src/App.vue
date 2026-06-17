@@ -43,14 +43,29 @@
     <div class="flex-1 flex flex-col gap-3 p-4 overflow-y-auto">
       <!-- Register Gauges -->
       <div class="grid grid-cols-4 gap-3">
-        <div v-for="d in store.devices" :key="d.id" v-for="r in d.registers" :k="r.address"
-          class="bg-gray-900 rounded-xl p-3">
-          <div class="text-xs text-gray-400">{{ d.name }}</div>
-          <div class="text-2xl font-bold" :class="d.online ? 'text-orange-400' : 'text-gray-600'">
-            {{ typeof r.value === 'number' ? r.value.toFixed(r.value > 100 ? 0 : 1) : r.value ? 'ON' : 'OFF' }}
+        <template v-for="d in store.devices" :key="d.id">
+          <div v-for="r in d.registers" :key="`${d.id}_${r.address}`"
+            class="bg-gray-900 rounded-xl p-3 transition-all duration-300"
+            :class="getStatusBorderClass(getStatus(r, d.online))"
+            :title="getStatusTooltip(r, d.online)">
+            <div class="flex justify-between items-start">
+              <div class="text-xs text-gray-400">{{ d.name }}</div>
+              <div class="text-lg">{{ getMetricIcon(r) }}</div>
+            </div>
+            <div class="flex items-baseline gap-1 mt-1">
+              <div class="text-2xl font-bold" :class="getStatusClass(getStatus(r, d.online))">
+                {{ formatRegisterValue(r) }}
+              </div>
+              <div class="text-xs text-gray-500">{{ getRegisterUnit(r) }}</div>
+            </div>
+            <div class="flex justify-between items-center mt-1">
+              <div class="text-xs text-gray-500">{{ r.name }}</div>
+              <div class="text-xs" :class="getStatusClass(getStatus(r, d.online))">
+                {{ getStatusIcon(getStatus(r, d.online)) }}
+              </div>
+            </div>
           </div>
-          <div class="text-xs text-gray-500">{{ r.name }} {{ r.unit }}</div>
-        </div>
+        </template>
       </div>
 
       <!-- Chart -->
@@ -82,6 +97,7 @@
 import { onMounted, onUnmounted } from 'vue'
 import { useModbusStore } from './store/modbus'
 import TrendChart from './components/TrendChart.vue'
+import type { ModbusRegister } from './types'
 
 const store = useModbusStore()
 let timer: number | null = null
@@ -94,6 +110,66 @@ function startPoll() {
 function stopPoll() {
   store.isPolling = false
   if (timer) { clearInterval(timer); timer = null }
+}
+
+function getStatus(reg: ModbusRegister, isOnline: boolean): 'normal' | 'warning' | 'critical' | 'offline' {
+  if (!isOnline) return 'offline'
+  if (typeof reg.value === 'boolean') return 'normal'
+  const config = store.metricConfigs[reg.metricType]
+  return store.getMetricStatus(reg.value as number, config)
+}
+
+function getStatusClass(status: 'normal' | 'warning' | 'critical' | 'offline'): string {
+  switch (status) {
+    case 'normal': return 'text-green-400'
+    case 'warning': return 'text-yellow-400'
+    case 'critical': return 'text-red-400'
+    case 'offline': return 'text-gray-600'
+  }
+}
+
+function getStatusBorderClass(status: 'normal' | 'warning' | 'critical' | 'offline'): string {
+  switch (status) {
+    case 'normal': return 'border-l-4 border-green-500'
+    case 'warning': return 'border-l-4 border-yellow-500'
+    case 'critical': return 'border-l-4 border-red-500 animate-pulse'
+    case 'offline': return ''
+  }
+}
+
+function getStatusIcon(status: 'normal' | 'warning' | 'critical' | 'offline'): string {
+  switch (status) {
+    case 'normal': return '✓'
+    case 'warning': return '⚠'
+    case 'critical': return '🚨'
+    case 'offline': return '⚫'
+  }
+}
+
+function formatRegisterValue(reg: ModbusRegister): string {
+  if (typeof reg.value === 'boolean') {
+    return reg.value ? 'ON' : 'OFF'
+  }
+  const config = store.metricConfigs[reg.metricType]
+  return store.formatValue(reg.value as number, config)
+}
+
+function getRegisterUnit(reg: ModbusRegister): string {
+  const config = store.metricConfigs[reg.metricType]
+  return config.unit || reg.unit
+}
+
+function getStatusTooltip(reg: ModbusRegister, isOnline: boolean): string {
+  const status = getStatus(reg, isOnline)
+  if (status === 'offline') return '设备离线'
+  if (typeof reg.value === 'boolean') return reg.value ? '运行中' : '已停止'
+  const config = store.metricConfigs[reg.metricType]
+  return store.getStatusMessage(reg.name, reg.value as number, config, status)
+}
+
+function getMetricIcon(reg: ModbusRegister): string {
+  const config = store.metricConfigs[reg.metricType]
+  return config.icon
 }
 
 onMounted(() => store.initMockDevices())
